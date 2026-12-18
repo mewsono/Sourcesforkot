@@ -11,7 +11,7 @@ kotlin {
 
 tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
 	compilerOptions {
-		freeCompilerArgs.addAll("-opt-in=kotlin.RequiresOptIn")
+		freeCompilerArgs.addAll("-opt-in=kotlin.RequiresOptIn", "-opt-in=org.koitharu.kotatsu.parsers.InternalParsersApi")
 	}
 }
 
