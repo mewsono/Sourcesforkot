@@ -1,0 +1,1 @@
+{"sdk":2,"minAndroid":26,"activation":"cold-process","modelIdentity":"source-name","hostServices":["http","cookies","config","javascript","foreground-browser-action","bitmap","webview-capture"],"sourceInterface":"SourceClientV2","protectionInterface":"ProtectionModuleV2"}

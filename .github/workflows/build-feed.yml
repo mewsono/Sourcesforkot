@@ -1,0 +1,98 @@
+name: Build and publish test source feed
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "module/**"
+      - "tools/**"
+      - ".github/workflows/build-feed.yml"
+
+permissions:
+  contents: write
+
+env:
+  REPOSITORY_ID: testdemo.sources.v1
+  REPOSITORY_TITLE: Test Demo sources
+  MODULE_VERSION: "1"
+  RELEASE_TAG: testdemo-1
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout this repo
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Checkout kaisoku-parsers (API + SDK)
+        uses: actions/checkout@v4
+        with:
+          repository: glitch-228/kaisoku-parsers
+          path: parsers
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Compile kaisoku-parsers library
+        working-directory: parsers
+        run: ./gradlew classes --console=plain -q
+
+      - name: Build test module
+        working-directory: module
+        run: >-
+          ./gradlew build --console=plain -q
+          -PparsersClasses=${{ github.workspace }}/parsers/build/classes/kotlin/main
+
+      - name: Generate ephemeral signing key
+        run: |
+          openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out signing-key.pem
+          chmod 600 signing-key.pem
+
+      - name: Bundle, sign and publish feed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          ARCHIVE_URL="https://github.com/${{ github.repository }}/releases/download/${RELEASE_TAG}/sources-${MODULE_VERSION}.zip"
+          MANIFEST_URL="https://raw.githubusercontent.com/${{ github.repository }}/${BRANCH}/feed/manifest.json"
+          DEPS=$(find ~/.gradle/caches/modules-2 -name '*.jar' \
+            | grep -E 'okhttp-5\.1\.0|okio-jvm-3\.16\.0|kotlinx-coroutines-core-jvm-1\.10\.2|jsoup-1\.17\.2|json-20240303|collection-1\.5\.0|kotlin-stdlib-2\.2\.10|annotations-13\.0' \
+            | paste -sd: -)
+          python3 tools/bundle.py \
+            --classes module/build/classes/kotlin/main \
+            --parsers parsers/build/classes/kotlin/main \
+            --classpath "$DEPS" \
+            --sdk "$ANDROID_HOME" \
+            --key signing-key.pem \
+            --repository "$REPOSITORY_ID" \
+            --title "$REPOSITORY_TITLE" \
+            --version "$MODULE_VERSION" \
+            --archive-url "$ARCHIVE_URL" \
+            --manifest-url "$MANIFEST_URL" \
+            --out build/feed
+
+          # Publish the DEX archive as a release asset.
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" "build/feed/sources-${MODULE_VERSION}.zip" --clobber
+          else
+            gh release create "$RELEASE_TAG" "build/feed/sources-${MODULE_VERSION}.zip" \
+              --title "Test Demo sources v${MODULE_VERSION}" --notes "Signed test source bundle for Kaisoku."
+          fi
+
+          # Commit the signed feed pointers so the raw URLs resolve.
+          mkdir -p feed
+          cp build/feed/repository.json build/feed/manifest.json feed/
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add feed/repository.json feed/manifest.json
+          git commit -m "Publish signed test source feed (v${MODULE_VERSION})" || true
+          git push origin "HEAD:${BRANCH}"
+
+          echo "Repository descriptor:"
+          echo "https://raw.githubusercontent.com/${{ github.repository }}/${BRANCH}/feed/repository.json"
