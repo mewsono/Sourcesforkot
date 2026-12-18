@@ -105,12 +105,12 @@ def main() -> int:
     for stale in dex_dir.glob("*.dex"):
         stale.unlink()
 
-    classpath_entries = [str(args.parsers), str(args.classes)]
+    classpath_entries = [str(args.classes), str(args.parsers)]
     if args.classpath:
         classpath_entries += args.classpath.split(os.pathsep)
     d8_cmd = [str(tools[-1]), "--release", "--min-api", "26",
               "--lib", str(android_jar), "--output", str(dex_dir)]
-    for entry in classpath_entries:
+    for entry in classpath_entries[1:]:
         d8_cmd += ["--classpath", entry]
     d8_cmd.append(str(implementation))
     run(d8_cmd, env=dict(os.environ, JAVA_TOOL_OPTIONS="-Xmx2g -XX:ActiveProcessorCount=2"))
@@ -138,6 +138,9 @@ def main() -> int:
     if not 1 <= len(catalogue) <= 10000 or len({i["id"] for i in catalogue}) != len(catalogue):
         print("Invalid catalogue", file=sys.stderr)
         return 1
+
+    if [item["id"] for item in catalogue] != ["TESTDEMO"]:
+        raise ValueError("Catalogue must contain exactly the TESTDEMO source")
 
     # --- Signed manifest + repository descriptor -----------------------------
     payload = dict(
