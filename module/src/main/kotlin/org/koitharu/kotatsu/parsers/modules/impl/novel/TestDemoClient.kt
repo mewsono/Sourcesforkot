@@ -57,7 +57,7 @@ public class TestDemoClient(private val host: HostServicesV2) : SourceClientV2 {
 			SortOrder.NEWEST -> all.sortedByDescending { it.id }
 			else -> all
 		}
-		return sorted.drop(offset).take(PAGE_SIZE)
+		return sorted.drop(offset).take(PAGE_SIZE).map { it.toManga(host.source(SOURCE_ID)) }
 	}
 
 	override suspend fun getDetails(manga: Manga): Manga {

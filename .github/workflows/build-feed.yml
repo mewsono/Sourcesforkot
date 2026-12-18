@@ -44,9 +44,13 @@ jobs:
 
       - name: Build test module
         working-directory: module
-        run: >-
-          ./gradlew build --console=plain -q
-          -PparsersClasses=${{ github.workspace }}/parsers/build/classes/kotlin/main
+        run: |
+          set -o pipefail
+          ./gradlew build --console=plain \
+            -PparsersClasses=${{ github.workspace }}/parsers/build/classes/kotlin/main 2>&1 | tee /tmp/module-build.log || {
+              tail -c 12000 /tmp/module-build.log | python3 -c 'import sys; print("::error::" + sys.stdin.read().replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A"))'
+              exit 1
+            }
 
       - name: Generate ephemeral signing key
         run: |
